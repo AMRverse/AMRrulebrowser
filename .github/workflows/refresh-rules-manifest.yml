@@ -1,0 +1,61 @@
+name: Refresh rules manifest
+
+# Keeps rules_manifest.json in sync with the default rule files in
+# AMRverse/AMRrulesDB. The manifest is the same-origin fallback the browser
+# uses to load rule files when the GitHub REST API listing is rate-limited,
+# so it should track the rules/ directory of the data repository.
+
+on:
+  schedule:
+    - cron: '0 6 * * *'   # daily at 06:00 UTC
+  workflow_dispatch:       # allow manual refresh from the Actions tab
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-rules-manifest
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Generate manifest from AMRrulesDB
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Authenticated API call (higher rate limit). Lists the rules/ directory,
+          # keeps tabular files (.txt/.tsv/.csv), sorts for a stable diff, and
+          # writes a JSON array matching the committed format.
+          gh api --paginate "repos/AMRverse/AMRrulesDB/contents/rules?ref=main" \
+            --jq '.[].name' \
+            | grep -iE '\.(txt|tsv|csv)$' \
+            | LC_ALL=C sort \
+            | jq -R -s 'split("\n") | map(select(length > 0))' \
+            > rules_manifest.json
+
+          # Guard against writing an empty manifest if the API returned nothing.
+          count=$(jq 'length' rules_manifest.json)
+          echo "Manifest lists $count rule file(s)."
+          if [ "$count" -eq 0 ]; then
+            echo "::error::Refusing to write an empty manifest (API returned no files)."
+            exit 1
+          fi
+
+      - name: Commit if changed
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- rules_manifest.json; then
+            echo "Manifest unchanged; nothing to commit."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add rules_manifest.json
+            git commit -m "Auto-refresh rules_manifest.json"
+            git push
+          fi
