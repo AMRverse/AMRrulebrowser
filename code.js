@@ -25,6 +25,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Flags ---
     let columnsToggleListenerAdded = false;
     const LOCAL_STORAGE_KEY = 'localTxtFileData_v2';
+    // Persist the last successful default-file listing so deep links keep working
+    // even when the GitHub REST API is rate-limited (60 req/hr unauthenticated).
+    const DEFAULT_FILES_CACHE_KEY = 'defaultFilesList_v1';
     const GITHUB_REPO = 'AMRverse/AMRrulesDB';
     const GITHUB_BRANCH = 'main';
     const GITHUB_RULES_PATH = 'rules';
@@ -91,6 +94,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentBrowseSearchTerm = ''; // Track current browse search term for URL updates
     let DRUG_ARO_MAP = {}; // Maps drug names to ARO IDs
     let CLASS_ARO_MAP = {}; // Maps drug class names to ARO IDs
+    let deepLinkPending = false; // A deep-link search is waiting for data to load
 
     // --- Initialization ---
     (async () => {
@@ -251,17 +255,43 @@ document.addEventListener('DOMContentLoaded', () => {
         return info;
     }
 
+    function getCachedDefaultFiles() {
+        try {
+            const cached = JSON.parse(localStorage.getItem(DEFAULT_FILES_CACHE_KEY));
+            return Array.isArray(cached) ? cached : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function cacheDefaultFiles(fileList) {
+        try {
+            localStorage.setItem(DEFAULT_FILES_CACHE_KEY, JSON.stringify(fileList));
+        } catch (e) {
+            // localStorage may be unavailable or full; caching is best-effort
+            console.warn('Could not cache default file list:', e);
+        }
+    }
+
     async function fetchDefaultFilesFromGitHub() {
         let response;
         try {
             response = await fetch(GITHUB_API_URL);
             if (!response.ok) {
                 const diag = diagnoseGitHubError(response, null);
+                // The REST API listing is rate-limited; fall back to the last known
+                // listing so the individual raw files (separate rate limit) can load.
+                const cached = getCachedDefaultFiles();
+                if (cached.length) {
+                    console.warn('GitHub listing failed, using cached file list:', diag.userMessage);
+                    DEFAULT_FILES = cached;
+                    return cached;
+                }
                 resultsCountDiv.textContent = diag.userMessage;
                 return [];
             }
             const files = await response.json();
-            
+
             // Filter for .txt, .tsv, .csv files and build URLs
             DEFAULT_FILES = files
                 .filter(file => file.name.endsWith('.txt') || file.name.endsWith('.tsv') || file.name.endsWith('.csv'))
@@ -269,11 +299,18 @@ document.addEventListener('DOMContentLoaded', () => {
                     name: file.name,
                     url: `${GITHUB_RAW_URL}/${file.name}`
                 }));
-            
+
             console.log(`Found ${DEFAULT_FILES.length} tabular files (.txt, .tsv, .csv) from GitHub repository`);
+            cacheDefaultFiles(DEFAULT_FILES);
             return DEFAULT_FILES;
         } catch (error) {
             const diag = diagnoseGitHubError(response, error);
+            const cached = getCachedDefaultFiles();
+            if (cached.length) {
+                console.warn('GitHub listing error, using cached file list:', diag.userMessage);
+                DEFAULT_FILES = cached;
+                return cached;
+            }
             resultsCountDiv.textContent = diag.userMessage;
             return [];
         }
@@ -329,9 +366,21 @@ document.addEventListener('DOMContentLoaded', () => {
         const defaultFilesFromGitHub = await fetchDefaultFilesFromGitHub();
         
         if (defaultFilesFromGitHub.length === 0) {
-            resultsCountDiv.textContent = "Error: Could not fetch files from GitHub.";
+            if (!resultsCountDiv.textContent) {
+                resultsCountDiv.textContent = "Error: Could not fetch files from GitHub.";
+            }
             updateUIAfterDataLoad(storedData);
-            handleModeChange();
+            // Still honour any deep link: it runs against cached session data if
+            // present, or preserves the URL and offers a retry if no data loaded.
+            let deepLinkHandled = false;
+            try {
+                deepLinkHandled = handleInitialQuery(storedData);
+            } catch (e) {
+                console.warn('Error processing initial URL query/path', e);
+            }
+            // handleInitialQuery sets the mode itself when it handles a deep link;
+            // calling handleModeChange again would reset the view and drop the params.
+            if (!deepLinkHandled) handleModeChange();
             return;
         }
         
@@ -405,13 +454,17 @@ document.addEventListener('DOMContentLoaded', () => {
         updateUIAfterDataLoad(storedData);
 
         // After UI is ready, handle any deep-link in the URL (path or query)
+        let deepLinkHandled = false;
         try {
-            handleInitialQuery(storedData);
+            deepLinkHandled = handleInitialQuery(storedData);
         } catch (e) {
             console.warn('Error processing initial URL query/path', e);
         }
 
-        handleModeChange(); // Set initial mode and display
+        // Only set the default view if no deep link took over; otherwise
+        // handleModeChange would reset the browse/search state and strip the
+        // URL parameters that handleInitialQuery just applied.
+        if (!deepLinkHandled) handleModeChange(); // Set initial mode and display
     }
 
     function resetUIAfterClear() {
@@ -471,9 +524,11 @@ document.addEventListener('DOMContentLoaded', () => {
         return null;
     }
 
-    // Process URL query parameters and pathname to pre-select organism or run a search
+    // Process URL query parameters and pathname to pre-select organism or run a search.
+    // Returns true when a deep link was handled, so the caller can skip the default
+    // handleModeChange() that would otherwise reset the view and drop the URL params.
     function handleInitialQuery(storedData) {
-        if (typeof window === 'undefined' || !window.location) return;
+        if (typeof window === 'undefined' || !window.location) return false;
         const path = window.location.pathname || '';
         const pathSegments = path.split('/').filter(s => s && s.trim() !== '');
         let pathCandidate = '';
@@ -514,7 +569,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (matchedOptionValue) browseFileSelect.value = matchedOptionValue;
                 else browseFileSelect.value = fileKey;
                 triggerBrowse();
-                return;
+                return true;
             }
         }
 
@@ -527,12 +582,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 handleModeChange();
                 browseFileSelect.value = fileKey;
                 triggerBrowse();
+                return true;
             }
-            return;
+            return false;
         }
 
         const params = new URLSearchParams(raw);
-        
+        let handled = false;
 
         if (params.has('organism') || params.has('org') || params.has('o')) {
             const val = params.get('organism') || params.get('org') || params.get('o');
@@ -564,6 +620,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (matchedOptionValue) browseFileSelect.value = matchedOptionValue;
                     else browseFileSelect.value = fileKey;
                     triggerBrowse();
+                    handled = true;
                 }
             }
         }
@@ -571,10 +628,18 @@ document.addEventListener('DOMContentLoaded', () => {
         if (params.has('drug') || params.has('gene') || params.has('ruleID') || params.has('rule') || params.has('search') || params.has('q')) {
             const searchVal = params.get('drug') || params.get('gene') || params.get('ruleID') || params.get('rule') || params.get('search') || params.get('q');
             if (searchVal) {
+                // If the rule data could not be loaded, keep the URL parameter intact
+                // (so the link stays shareable) and let the user retry the load. The
+                // search re-runs automatically once data is available.
+                if (!storedData || Object.keys(storedData).length === 0) {
+                    showDeepLinkRetry(searchVal);
+                    return true;
+                }
+
                 // Always stay in browse mode - apply search to browse results instead
                 browseModeRadio.checked = true;
                 handleModeChange();
-                
+
                 // Set organism if provided, otherwise use 'all'
                 if (params.has('organism') || params.has('org') || params.has('o')) {
                     const orgVal = params.get('organism') || params.get('org') || params.get('o');
@@ -605,14 +670,45 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 
                 // Trigger browse to load data, then apply search
+                deepLinkPending = false;
                 triggerBrowse();
                 browseSearchInput.value = searchVal;
                 currentBrowseSearchTerm = searchVal.toLowerCase();
                 performBrowseSearch();
+                handled = true;
             }
         }
+
+        return handled;
     }
-    
+
+    // Shown when a ?search= deep link arrives but the rule data failed to load.
+    // Keeps the URL parameter intact and lets the user retry; the search runs
+    // automatically once the data is available.
+    function showDeepLinkRetry(searchVal) {
+        deepLinkPending = true;
+        // Capture the diagnostic (e.g. rate-limit) message before handleModeChange,
+        // which clears resultsCountDiv when it refreshes the empty browse view.
+        const status = resultsCountDiv.textContent || 'Could not load rule data from GitHub.';
+        browseModeRadio.checked = true;
+        handleModeChange();
+        const safeTerm = String(searchVal).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        searchResultsDiv.innerHTML =
+            `<p>${status}</p>` +
+            `<p>Your search for "<strong>${safeTerm}</strong>" will run automatically once the rule data loads.</p>` +
+            `<p><button id="deepLinkRetryButton" type="button">Retry loading data</button></p>`;
+        const retryButton = document.getElementById('deepLinkRetryButton');
+        if (retryButton) {
+            retryButton.addEventListener('click', () => {
+                retryButton.disabled = true;
+                resultsCountDiv.textContent = 'Retrying…';
+                // Re-run init; the URL still carries ?search=, so handleInitialQuery
+                // will execute the search once the data loads successfully.
+                initializeApplication();
+            });
+        }
+    }
+
     function handleFileUploads(files) {
         let existingData = JSON.parse(sessionStorage.getItem(LOCAL_STORAGE_KEY)) || {};
         let filesProcessed = 0;
@@ -639,7 +735,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     updateUIAfterDataLoad(existingData);
                     alert(`${totalFiles} file(s) processed and stored.`);
                     fileInput.value = ''; // Reset file input
-                    if (browseModeRadio.checked) {
+                    // If a deep-link search was waiting for data, run it now.
+                    if (deepLinkPending) {
+                        deepLinkPending = false;
+                        try {
+                            handleInitialQuery(existingData);
+                        } catch (e) {
+                            console.warn('Error running pending deep-link search', e);
+                        }
+                    } else if (browseModeRadio.checked) {
                         triggerBrowse(); // Refresh browse view if in browse mode
                     }
                 }
