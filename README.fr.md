@@ -4,7 +4,7 @@ Ce navigateur web a été développé pour l'exploration interactive des AMRrule
 
 En appliquant ces règles, le système génère des rapports génomiques qui traduisent des données génétiques complexes en informations exploitables sur l'impact des gènes et mutations sur la sensibilité aux antimicrobiens.
 
-Spécification complète : https://docs.google.com/spreadsheets/d/1F-J-_8Kyo3W0Oh6eDYyd0N8ahqVwiddM2112-Fg1gKc/
+Spécification complète : [AMRrules spec v1.0](https://spec.amrrules.org/)
 
 ## Exemples d'utilisation/de recherche
 
