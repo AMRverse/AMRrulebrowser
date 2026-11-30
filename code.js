@@ -28,6 +28,10 @@ document.addEventListener('DOMContentLoaded', () => {
     // Persist the last successful default-file listing so deep links keep working
     // even when the GitHub REST API is rate-limited (60 req/hr unauthenticated).
     const DEFAULT_FILES_CACHE_KEY = 'defaultFilesList_v1';
+    // Same-origin manifest of default rule files, used when the GitHub REST API
+    // listing is unavailable (rate limit / network). Raw file downloads use
+    // raw.githubusercontent.com, which is not subject to the API rate limit.
+    const RULES_MANIFEST_URL = 'rules_manifest.json';
     const GITHUB_REPO = 'AMRverse/AMRrulesDB';
     const GITHUB_BRANCH = 'main';
     const GITHUB_RULES_PATH = 'rules';
@@ -273,20 +277,57 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function isTabularFileName(name) {
+        return typeof name === 'string' && /\.(txt|tsv|csv)$/i.test(name);
+    }
+
+    // Load the same-origin manifest of default rule files. Returns [] if the
+    // manifest is missing or malformed. The manifest is a JSON array of file
+    // names (e.g. ["Escherichia_coli.txt", ...]); raw URLs are built from them.
+    async function fetchManifestFiles() {
+        try {
+            const resp = await fetch(RULES_MANIFEST_URL, { cache: 'no-cache' });
+            if (!resp.ok) return [];
+            const names = await resp.json();
+            if (!Array.isArray(names)) return [];
+            return names
+                .filter(isTabularFileName)
+                .map(name => ({ name, url: `${GITHUB_RAW_URL}/${name}` }));
+        } catch (e) {
+            console.warn('Could not load rules manifest:', e);
+            return [];
+        }
+    }
+
+    // When the GitHub REST API listing is unavailable, recover the default file
+    // list from (1) this browser's cached listing, then (2) the same-origin
+    // manifest. Raw downloads use raw.githubusercontent.com, which is not subject
+    // to the API rate limit, so the data still loads.
+    async function resolveFallbackFiles() {
+        const cached = getCachedDefaultFiles();
+        if (cached.length) {
+            console.warn('Using cached default file list.');
+            DEFAULT_FILES = cached;
+            return cached;
+        }
+        const manifest = await fetchManifestFiles();
+        if (manifest.length) {
+            console.warn('Using same-origin rules manifest for default file list.');
+            DEFAULT_FILES = manifest;
+            cacheDefaultFiles(manifest);
+            return manifest;
+        }
+        return [];
+    }
+
     async function fetchDefaultFilesFromGitHub() {
         let response;
         try {
             response = await fetch(GITHUB_API_URL);
             if (!response.ok) {
                 const diag = diagnoseGitHubError(response, null);
-                // The REST API listing is rate-limited; fall back to the last known
-                // listing so the individual raw files (separate rate limit) can load.
-                const cached = getCachedDefaultFiles();
-                if (cached.length) {
-                    console.warn('GitHub listing failed, using cached file list:', diag.userMessage);
-                    DEFAULT_FILES = cached;
-                    return cached;
-                }
+                const fallback = await resolveFallbackFiles();
+                if (fallback.length) return fallback;
                 resultsCountDiv.textContent = diag.userMessage;
                 return [];
             }
@@ -294,7 +335,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Filter for .txt, .tsv, .csv files and build URLs
             DEFAULT_FILES = files
-                .filter(file => file.name.endsWith('.txt') || file.name.endsWith('.tsv') || file.name.endsWith('.csv'))
+                .filter(file => isTabularFileName(file.name))
                 .map(file => ({
                     name: file.name,
                     url: `${GITHUB_RAW_URL}/${file.name}`
@@ -305,12 +346,8 @@ document.addEventListener('DOMContentLoaded', () => {
             return DEFAULT_FILES;
         } catch (error) {
             const diag = diagnoseGitHubError(response, error);
-            const cached = getCachedDefaultFiles();
-            if (cached.length) {
-                console.warn('GitHub listing error, using cached file list:', diag.userMessage);
-                DEFAULT_FILES = cached;
-                return cached;
-            }
+            const fallback = await resolveFallbackFiles();
+            if (fallback.length) return fallback;
             resultsCountDiv.textContent = diag.userMessage;
             return [];
         }
