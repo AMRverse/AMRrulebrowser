@@ -1,0 +1,22 @@
+[
+  "Acinetobacter_baumannii.tsv",
+  "Bordetella.tsv",
+  "Burkholderia_pseudomallei.tsv",
+  "Campylobacter_jejuni.tsv",
+  "Enterobacter.tsv",
+  "Enterococcus_faecalis.tsv",
+  "Enterococcus_faecium.tsv",
+  "Escherichia_coli.tsv",
+  "Klebsiella_oxytoca_complex.tsv",
+  "Klebsiella_pneumoniae.tsv",
+  "Legionella.tsv",
+  "Mycobacterium_tuberculosis.tsv",
+  "Neisseria_gonorrhoeae.tsv",
+  "Neisseria_meningitidis.tsv",
+  "Proteus_mirabilis.tsv",
+  "Pseudomonas_aeruginosa.tsv",
+  "Salmonella_enterica.tsv",
+  "Shewanella.tsv",
+  "Staphylococcus_aureus.tsv",
+  "Yersinia.tsv"
+]
