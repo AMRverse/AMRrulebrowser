@@ -4,7 +4,7 @@ Este navegador web fue desarrollado para la exploración interactiva de AMRrules
 
 Al aplicar estas reglas, el sistema genera informes genómicos que traducen datos genéticos complejos en información útil sobre cómo genes y mutaciones afectan la susceptibilidad a antimicrobianos.
 
-Especificación completa: https://docs.google.com/spreadsheets/d/1F-J-_8Kyo3W0Oh6eDYyd0N8ahqVwiddM2112-Fg1gKc/
+Especificación completa: [AMRrules spec v1.0](https://spec.amrrules.org/)
 
 ## Vea los ejemplos de uso/búsqueda
 
