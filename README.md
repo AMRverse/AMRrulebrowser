@@ -12,15 +12,17 @@
 
 This web browser was developed for the interactive exploration of organism-specific rules for the interpretation of AMR genotype data, stored in the [AMRrules database](https://db.amrrules.org/).
 
+The primary instance of the browser is hosted at [https://browse.amrrules.org/](https://browse.amrrules.org/).
+
 The AMRrules framework is described [here](https://docs.amrrules.org) and details of the rule specification format are available at [AMRrules Specification v1.1](https://spec.amrrules.org/).
 
 ### Available rules
 
-Rule curation is a work in progress, under active development by the [ESGEM-AMR](https://esgem-amr.amrrules.org/) Working Group.
+This browser loads the latest version of the rules, sourced from the [AMRrules database](https://db.amrrules.org/). Rule curation is a work in progress, under active development by the [ESGEM-AMR](https://esgem-amr.amrrules.org/) Working Group. 
 
-## See the examples of usage/search
+## Examples of usage/search
 
-You can construct shareable links to open the browser pre-filtered by organism or search terms. Examples below assume the app is hosted at `https://amrverse.github.io/AMRrulebrowser/` or running locally (e.g., `http://localhost:8000/`).
+You can construct shareable links to open the browser pre-filtered by organism or search terms.
 
 - Browse a specific organism (uses underscores instead of spaces):
 
