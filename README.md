@@ -10,13 +10,13 @@
   <em><b>Web browser to interactively explore AMRrules</b></em>
 </p> -->
 
-This web browser was developed for the interactive exploration of [AMRrules](https://github.com/AMRverse/AMRrules). The AMRrules Python package contains the core rule set alongside tools to interpret AMR genotypes—currently optimised for [AMRfinderplus](https://www.ncbi.nlm.nih.gov/pathogens/antimicrobial-resistance/AMRFinder/), output. By applying these rules, the system generates comprehensive genome reports that translate complex genetic data into expert-level insights on how core genes, acquired genes, and mutations influence antimicrobial susceptibility.
+This web browser was developed for the interactive exploration of organism-specific rules for the interpretation of AMR genotype data, stored in the [AMRrules database](https://db.amrrules.org/).
 
-Full specification: [AMRrules spec v1.0](https://spec.amrrules.org/). Note this includes several additional fields beyond those pictured above, including NCBI and CARD ARO accessions to uniquely identify genes; details of the breakpoints and standards used; evidence codes, grades and limitations; and a rule annotation note.
+The AMRrules framework is described [here](https://docs.amrrules.org) and details of the rule specification format are available at [AMRrules Specification v1.1](https://spec.amrrules.org/).
 
 ### Available rules
 
-Rule curation is a work in progress, under active development by the [ESGEM-AMR](https://github.com/AMRverse/AMRrulesCuration/) Working Group.
+Rule curation is a work in progress, under active development by the [ESGEM-AMR](https://esgem-amr.amrrules.org/) Working Group.
 
 ## See the examples of usage/search
 
@@ -24,23 +24,23 @@ You can construct shareable links to open the browser pre-filtered by organism o
 
 - Browse a specific organism (uses underscores instead of spaces):
 
-  - `https://amrverse.github.io/AMRrulebrowser/?organism=Escherichia_coli`
+  - `https://browse.amrrules.org/?organism=Escherichia_coli`
 
 - Search for a drug across all organisms:
 
-  - `https://amrverse.github.io/AMRrulebrowser/?drug=amikacin`
+  - `https://browse.amrrules.org/?drug=amikacin`
 
 - Search for a specific organism and drug:
 
-  - `https://amrverse.github.io/AMRrulebrowser/?organism=Escherichia_coli&search=amikacin`
+  - `https://browse.amrrules.org/?organism=Escherichia_coli&search=ampicillin`
 
 - Search for a gene:
 
-  - `https://amrverse.github.io/AMRrulebrowser/?gene=blaTEM`
+  - `https://browse.amrrules.org/?gene=blaTEM`
 
 - Find a specific rule by ruleID:
 
-  - `https://amrverse.github.io/AMRrulebrowser/?ruleID=ARO0000001`
+  - `https://browse.amrrules.org/?ruleID=ACI0001`
 
 Notes:
 
